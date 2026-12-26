@@ -45,17 +45,10 @@ static double calculate_beep_duration(double distance)
            ratio * (MAX_BEEP_DURATION - MIN_BEEP_DURATION);
 }
 
-static void stop_app(AppState *state)
-{
-    pthread_mutex_lock(&state->mutex);
-    state->running = 0;
-    pthread_cond_broadcast(&state->cond);
-    pthread_mutex_unlock(&state->mutex);
-}
-
 void *warning_thread(void *arg)
 {
     AppState *state = arg;
+    enum AUDIO_STATE a_state = NOISE;
     snd_pcm_t *handle = NULL;
     double distance;
     double duration;
@@ -69,17 +62,15 @@ void *warning_thread(void *arg)
     while (wait_for_alert_distance(state, &distance) == 0)
     {
         printf("Distance received: %.2f\n", distance);
-
         duration = calculate_beep_duration(distance);
-
-        printf("Beep duration: %.3f\n", duration);
-
-        if (play_beep(handle, duration, duration) < 0)
+        
+        if (play_beep(handle, duration, a_state) < 0)
         {
             stop_app(state);
             break;
         }
 
+        a_state = (a_state==NOISE) ? SILENCE : NOISE;
         printf("Beep completed\n");
     }
 

@@ -192,14 +192,6 @@ static void update_distance(AppState *state, double distance)
     pthread_mutex_unlock(&state->mutex);
 }
 
-static void stop_app(AppState *state)
-{
-    pthread_mutex_lock(&state->mutex);
-    state->running = 0;
-    pthread_cond_broadcast(&state->cond);
-    pthread_mutex_unlock(&state->mutex);
-}
-
 void *sensor_thread(void *arg)
 {
     AppState *state = arg;

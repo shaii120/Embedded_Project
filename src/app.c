@@ -1,5 +1,3 @@
-// #define _POSIX_C_SOURCE 200809L
-
 #include <stdio.h>
 #include <signal.h>
 #include <time.h>
@@ -82,7 +80,7 @@ static void restore_signal_handlers(const struct sigaction *old_int,
     sigaction(SIGTERM, old_term, NULL);
 }
 
-static void stop_app(AppState *state)
+void stop_app(AppState *state)
 {
     pthread_mutex_lock(&state->mutex);
     state->running = 0;
@@ -150,7 +148,6 @@ static int run_threads(AppState *state)
     int result;
 
     result = pthread_create(&sensor_tid, NULL, sensor_thread, state);
-
     if (result != 0)
     {
         fprintf(stderr, "pthread_create sensor: %s\n", strerror(result));
@@ -158,18 +155,15 @@ static int run_threads(AppState *state)
     }
 
     result = pthread_create(&warning_tid, NULL, warning_thread, state);
-
     if (result != 0)
     {
         fprintf(stderr, "pthread_create warning: %s\n", strerror(result));
-
         stop_app(state);
 
         return join_thread(sensor_tid);
     }
 
-    result = wait_for_shutdown(state);
-
+    wait_for_shutdown(state);
     stop_app(state);
 
     if (join_thread(sensor_tid) < 0)

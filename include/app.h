@@ -16,4 +16,6 @@ typedef struct
 
 int app_run(void);
 
+void stop_app(AppState *);
+
 #endif
