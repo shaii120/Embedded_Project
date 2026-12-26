@@ -75,7 +75,7 @@ static int write_buffer(snd_pcm_t *handle, const int16_t *buffer,
     return 0;
 }
 
-static int play_segment(snd_pcm_t *handle, double duration, int is_beep)
+static int play_segment(snd_pcm_t *handle, double duration, enum AUDIO_STATE is_beep)
 {
     snd_pcm_uframes_t total_frames = (snd_pcm_uframes_t)(duration * SAMPLE_RATE);
     snd_pcm_uframes_t remaining = total_frames;
@@ -147,19 +147,14 @@ int open_audio_device(snd_pcm_t **handle)
     return 0;
 }
 
-int play_beep(snd_pcm_t *handle, double beep_duration, double silence_duration)
+int play_beep(snd_pcm_t *handle, double duration, enum AUDIO_STATE is_beep)
 {
-    if (handle == NULL || beep_duration < 0 || silence_duration < 0)
+    if (handle == NULL || duration < 0)
     {
         return -1;
     }
 
-    if (play_segment(handle, beep_duration, 1) < 0)
-    {
-        return -1;
-    }
-
-    if (play_segment(handle, silence_duration, 0) < 0)
+    if (play_segment(handle, duration, is_beep) < 0)
     {
         return -1;
     }
