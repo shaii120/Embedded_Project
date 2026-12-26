@@ -14,15 +14,19 @@ SOURCES =	main.c \
 			app.c \
 			sensor.c \
 			audio.c \
-			warning.c
+			warning.c \
+			bluetooth.c
 
 OBJECTS = $(addprefix $(OBJDIR)/,$(SOURCES:.c=.o))
 DEPENDENCIES = $(addprefix $(DEPDIR)/,$(SOURCES:.c=.d))
 
-CPPFLAGS += -I$(INCDIR)
+GIO_CFLAGS := $(shell $(D)pkg-config --cflags gio-2.0)
+GIO_LIBS := $(shell $(D)pkg-config --libs gio-2.0)
+
+CPPFLAGS += -I$(INCDIR) $(GIO_CFLAGS)
 CFLAGS += -Wall -Wextra -pthread
 LDFLAGS += -pthread
-LDLIBS += -li2c -lgpiod -lasound -lm
+LDLIBS += -li2c -lgpiod -lasound -lm $(GIO_LIBS)
 
 .PHONY: all clean
 
