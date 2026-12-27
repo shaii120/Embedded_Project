@@ -6,8 +6,8 @@
 #include <alsa/asoundlib.h>
 
 #include "audio.h"
+#include "bluetooth_common.h"
 
-#define AUDIO_DEVICE "bluealsa:DEV=60:AB:D2:26:1A:26,PROFILE=a2dp"
 #define SAMPLE_RATE 48000
 #define FREQUENCY 1000
 #define CHANNELS 2
@@ -107,18 +107,110 @@ static int play_segment(snd_pcm_t *handle, double duration, enum AUDIO_STATE is_
     return 0;
 }
 
-int open_audio_device(snd_pcm_t **handle)
+int get_connected_audio_device(char *address, size_t address_size)
+{
+    GDBusConnection *connection;
+    GDBusObjectManager *object_manager;
+    GList *objects;
+    int status = 1;
+
+    if (address == NULL || address_size == 0)
+    {
+        return -1;
+    }
+
+    address[0] = '\0';
+
+    connection = connect_to_system_bus();
+    if (connection == NULL)
+    {
+        return -1;
+    }
+
+    object_manager = create_object_manager(connection);
+    g_object_unref(connection);
+    if (object_manager == NULL)
+    {
+        return -1;
+    }
+
+    objects = g_dbus_object_manager_get_objects(object_manager);
+    for (GList *object = objects; object != NULL && status == 1; object = object->next)
+    {
+        GDBusInterface *interface;
+        GDBusProxy *device;
+        GVariant *connected;
+        GVariant *device_address;
+
+        interface = g_dbus_object_get_interface(object->data, "org.bluez.Device1");
+        if (interface == NULL)
+        {
+            continue;
+        }
+
+        device = G_DBUS_PROXY(interface);
+        connected = g_dbus_proxy_get_cached_property(device, "Connected");
+        if (connected != NULL && g_variant_get_boolean(connected) && device_supports_audio_sink(device))
+        {
+            device_address = g_dbus_proxy_get_cached_property(device, "Address");
+            if (device_address != NULL)
+            {
+                const gchar *value = g_variant_get_string(device_address, NULL);
+
+                if (strlen(value) < address_size)
+                {
+                    strcpy(address, value);
+                    status = 0;
+                }
+                else
+                {
+                    status = -1;
+                }
+
+                g_variant_unref(device_address);
+            }
+        }
+
+        if (connected != NULL)
+        {
+            g_variant_unref(connected);
+        }
+
+        g_object_unref(interface);
+    }
+
+    g_list_free_full(objects, g_object_unref);
+    g_object_unref(object_manager);
+
+    return status;
+}
+
+int open_audio_device(snd_pcm_t **handle, const char *address)
 {
     int result;
+    char audio_device[64];
 
-    if (handle == NULL)
+    if (handle == NULL || address == NULL || address[0] == '\0')
     {
         return -1;
     }
 
     *handle = NULL;
 
-    result = snd_pcm_open(handle, AUDIO_DEVICE, SND_PCM_STREAM_PLAYBACK, 0);
+    result = snprintf(
+        audio_device,
+        sizeof(audio_device),
+        "bluealsa:DEV=%s,PROFILE=a2dp",
+        address
+    );
+    printf("Device: %s\n", audio_device);
+
+    if (result < 0 || (size_t)result >= sizeof(audio_device))
+    {
+        return -1;
+    }
+
+    result = snd_pcm_open(handle, audio_device, SND_PCM_STREAM_PLAYBACK, 0);
 
     if (result < 0)
     {

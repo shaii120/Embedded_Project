@@ -49,13 +49,19 @@ void *warning_thread(void *arg)
 {
     AppState *state = arg;
     enum AUDIO_STATE a_state = NOISE;
-    snd_pcm_t *handle = NULL;
+    snd_pcm_t *audio_handle = NULL;
     double distance;
     double duration;
-
-    if (open_audio_device(&handle) < 0)
+    char address[18];
+    
+    if (get_connected_audio_device(address, sizeof(address)) != 0)
     {
-        stop_app(state);
+        fprintf(stderr, "No connected audio device found\n");
+        return NULL;
+    }
+
+    if (open_audio_device(&audio_handle, address) != 0)
+    {
         return NULL;
     }
 
@@ -64,7 +70,7 @@ void *warning_thread(void *arg)
         printf("Distance received: %.2f\n", distance);
         duration = calculate_beep_duration(distance);
         
-        if (play_beep(handle, duration, a_state) < 0)
+        if (play_beep(audio_handle, duration, a_state) < 0)
         {
             stop_app(state);
             break;
@@ -74,7 +80,7 @@ void *warning_thread(void *arg)
         printf("Beep completed\n");
     }
 
-    close_audio_device(handle);
+    close_audio_device(audio_handle);
 
     return NULL;
 }
