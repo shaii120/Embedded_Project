@@ -13,6 +13,7 @@
 #include "warning.h"
 #include "button.h"
 #include "bluetooth.h"
+#include "led.h"
 
 #define APP_WAIT_INTERVAL_MS 100
 
@@ -290,7 +291,8 @@ static int run_threads(AppState *state)
     ThreadFunction functions[] = {
         sensor_thread,
         warning_thread,
-        button_thread
+        button_thread,
+        led_thread
     };
     const uint8_t threads_amount = sizeof(functions) / sizeof(ThreadFunction);
     pthread_t threads[threads_amount];
