@@ -1,6 +1,7 @@
 #define _DEFAULT_SOURCE
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -167,17 +168,6 @@ static double measure_distance(void)
            SENSOR_SPEED_OF_SOUND_CM_PER_SEC / SENSOR_ROUND_TRIP_DIVISOR;
 }
 
-static u_int8_t is_running(AppState *state)
-{
-    // u_int8_t running;
-
-    // pthread_mutex_lock(&state->mutex);
-    // running = state->running;
-    // pthread_mutex_unlock(&state->mutex);
-
-    return state->running;
-}
-
 static void update_distance(AppState *state, double distance)
 {
     pthread_mutex_lock(&state->mutex);
@@ -192,6 +182,31 @@ static void update_distance(AppState *state, double distance)
     pthread_mutex_unlock(&state->mutex);
 }
 
+static int wait_for_running(AppState *state)
+{
+    int result;
+
+    pthread_mutex_lock(&state->mutex);
+
+    while (app_is_running(state) && app_get_mode(state) != APP_STATE_RUNNING)
+    {
+        result = pthread_cond_wait(&state->cond, &state->mutex);
+
+        if (result != 0)
+        {
+            fprintf(stderr, "pthread_cond_wait: %s\n", strerror(result));
+            pthread_mutex_unlock(&state->mutex);
+            return -1;
+        }
+    }
+
+    result = app_is_running(state);
+
+    pthread_mutex_unlock(&state->mutex);
+
+    return result;
+}
+
 void *sensor_thread(void *arg)
 {
     AppState *state = arg;
@@ -204,10 +219,16 @@ void *sensor_thread(void *arg)
 
     usleep(SENSOR_STARTUP_DELAY_US);
 
-    while (is_running(state))
+
+    while (app_is_running(state))
     {
         update_distance(state, measure_distance());
         usleep(SENSOR_INTERVAL_US);
+
+        if (app_get_mode(state) != APP_STATE_RUNNING)
+        {
+            wait_for_running(state);
+        }
     }
 
     gpio_close();

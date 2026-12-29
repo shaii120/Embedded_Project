@@ -203,12 +203,12 @@ int open_audio_device(snd_pcm_t **handle, const char *address)
         "bluealsa:DEV=%s,PROFILE=a2dp",
         address
     );
-    printf("Device: %s\n", audio_device);
 
     if (result < 0 || (size_t)result >= sizeof(audio_device))
     {
         return -1;
     }
+    printf("Device: %s\n", audio_device);
 
     result = snd_pcm_open(handle, audio_device, SND_PCM_STREAM_PLAYBACK, 0);
 

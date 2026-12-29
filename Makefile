@@ -16,7 +16,8 @@ SOURCES =	main.c \
 			audio.c \
 			warning.c \
 			bluetooth.c \
-			bluetooth_common.c
+			bluetooth_common.c \
+			button.c
 
 OBJECTS = $(addprefix $(OBJDIR)/,$(SOURCES:.c=.o))
 DEPENDENCIES = $(addprefix $(DEPDIR)/,$(SOURCES:.c=.d))

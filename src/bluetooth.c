@@ -3,12 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "config.h"
 #include "bluetooth_common.h"
 
 #define AUDIO_SINK_UUID "0000110b-0000-1000-8000-00805f9b34fb"
 #define RSSI_CAPACITY_INCREMENT 8
 #define DISCOVERY_MIN_RSSI (-100)
-#define BLUETOOTH_SCAN_TIME_S 5
+#define BLUETOOTH_SCAN_TIME_S 10
 
 typedef struct
 {
@@ -537,12 +538,17 @@ static void cleanup_scan(ScanContext *context)
     }
 }
 
-int bluetooth_connect_audio_device(void)
+int bluetooth_connect_audio_device(char *address, size_t address_size)
 {
     ScanContext context = {0};
     gchar *best_device;
     int status = 1;
 
+    if (address == NULL || address_size < BLUETOOTH_ADDRESS_SIZE)
+    {
+        return 1;
+    }
+    
     context.connection = connect_to_system_bus();
 
     if (context.connection == NULL)
@@ -610,6 +616,11 @@ int bluetooth_connect_audio_device(void)
     {
         printf("Selected device: %s\n", best_device);
         status = connect_device(context.connection, best_device);
+
+        if (status == 0)
+        {
+            snprintf(address, address_size, "%s", best_device);
+        }
     }
     else
     {
