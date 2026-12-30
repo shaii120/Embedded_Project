@@ -19,7 +19,7 @@
 
 typedef void *(*ThreadFunction)(void *);
 
-static volatile sig_atomic_t stop_requested;
+static volatile sig_atomic_t signal_stop_requested;
 
 static void set_audio_device(AppState *state, snd_pcm_t *new_handle)
 {
@@ -42,7 +42,7 @@ static void set_audio_device(AppState *state, snd_pcm_t *new_handle)
 static void handle_signal(int signal)
 {
     (void)signal;
-    stop_requested = 1;
+    signal_stop_requested = 1;
 }
 
 static int initialize_state(AppState *state)
@@ -53,6 +53,7 @@ static int initialize_state(AppState *state)
     state->distance = SENSOR_INVALID_DISTANCE;
     state->distance_valid = 0;
     state->audio_handle = NULL;
+    state->audio_device_address[0] = '\0';
 
     if (pthread_mutex_init(&state->mutex, NULL) != 0)
     {
@@ -88,6 +89,8 @@ static void initialize_audio_device(AppState *state)
         printf("No connected audio device found\n");
         return;
     }
+
+    snprintf(state->audio_device_address, sizeof(state->audio_device_address), "%s", address);
 
     if (open_audio_device(&handle, address) != 0)
     {
@@ -149,7 +152,7 @@ int app_is_running(AppState *state)
     return atomic_load(&state->running);
 }
 
-void app_set_mode(AppState *state, AppMode mode)
+static void app_set_mode(AppState *state, AppMode mode)
 {
     pthread_mutex_lock(&state->mutex);
     atomic_store(&state->mode, mode);
@@ -178,16 +181,25 @@ static void handle_search_request(AppState *state)
     app_set_mode(state, APP_STATE_SEARCHING);
     set_audio_device(state, NULL);
 
-    if (bluetooth_connect_audio_device(address, sizeof(address)) == 0 &&
-        open_audio_device(&handle, address) == 0)
+    if (state->audio_device_address[0] != '\0' &&
+        bluetooth_disconnect_audio_device(state->audio_device_address) == 0)
     {
-        set_audio_device(state, handle);
-        app_set_mode(state, APP_STATE_RUNNING);
+        state->audio_device_address[0] = '\0';
     }
-    else
+
+    if (bluetooth_connect_audio_device(address, sizeof(address)) == 0)
     {
-        app_set_mode(state, APP_STATE_WAITING);
+        snprintf(state->audio_device_address, sizeof(state->audio_device_address), "%s", address);
+
+        if (open_audio_device(&handle, address) == 0)
+        {
+            set_audio_device(state, handle);
+            app_set_mode(state, APP_STATE_RUNNING);
+            return;
+        }
     }
+
+    app_set_mode(state, APP_STATE_WAITING);
 }
 
 static int wait_for_event(AppState *state)
@@ -197,7 +209,7 @@ static int wait_for_event(AppState *state)
 
     pthread_mutex_lock(&state->mutex);
 
-    while (state->running && !stop_requested && !state->search_requested)
+    while (app_is_running(state) && !signal_stop_requested && !state->search_requested)
     {
         if (clock_gettime(CLOCK_REALTIME, &deadline) < 0)
         {
@@ -207,7 +219,6 @@ static int wait_for_event(AppState *state)
         }
 
         deadline.tv_nsec += APP_WAIT_INTERVAL_MS * 1000000L;
-
         if (deadline.tv_nsec >= 1000000000L)
         {
             deadline.tv_sec++;
@@ -215,7 +226,6 @@ static int wait_for_event(AppState *state)
         }
 
         wait_result = pthread_cond_timedwait(&state->cond, &state->mutex, &deadline);
-
         if (wait_result != 0 && wait_result != ETIMEDOUT)
         {
             fprintf(stderr, "pthread_cond_timedwait: %s\n", strerror(wait_result));
@@ -233,7 +243,7 @@ static int run_event_loop(AppState *state)
 {
     int search_requested;
 
-    while (app_is_running(state) && !stop_requested)
+    while (app_is_running(state) && !signal_stop_requested)
     {
         if (wait_for_event(state) < 0)
         {
@@ -331,7 +341,7 @@ int app_run(void)
     {
         return -1;
     }
-    stop_requested = 0;
+    signal_stop_requested = 0;
     if (install_signal_handlers(&old_int, &old_term) < 0)
     {
         destroy_state(&state);

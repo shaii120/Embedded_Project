@@ -75,7 +75,11 @@ static int wait_for_led_toggle(AppState *state)
     struct timespec timeout;
     int result;
 
-    clock_gettime(CLOCK_REALTIME, &timeout);
+    if (clock_gettime(CLOCK_REALTIME, &timeout) < 0)
+    {
+        perror("clock_gettime led");
+        return -1;
+    }
     timeout.tv_nsec += LED_BLINK_INTERVAL_MS * 1000000L;
     timeout.tv_sec += timeout.tv_nsec / 1000000000L;
     timeout.tv_nsec %= 1000000000L;
@@ -89,7 +93,7 @@ static int wait_for_led_toggle(AppState *state)
     }
 
     return result == ETIMEDOUT &&
-           state->running &&
+           app_is_running(state) &&
            state->mode == APP_STATE_SEARCHING;
 }
 
@@ -99,10 +103,9 @@ static int turn_led_off(int *led_on)
     {
         return 0;
     }
-
-    if (gpiod_line_set_value(led, 0) < 0)
+    
+    if (set_led(0) < 0)
     {
-        perror("gpiod_line_set_value led");
         return -1;
     }
 
@@ -125,7 +128,7 @@ void *led_thread(void *arg)
 
     pthread_mutex_lock(&state->mutex);
 
-    while (state->running && result == 0)
+    while (app_is_running(state) && result == 0)
     {
         if (state->mode != APP_STATE_SEARCHING)
         {
@@ -136,6 +139,11 @@ void *led_thread(void *arg)
             if (result == 0)
             {
                 result = pthread_cond_wait(&state->cond, &state->mutex);
+                if (result != 0)
+                {
+                    fprintf(stderr, "pthread_cond_wait led: %s\n", strerror(result));
+                    result = -1;
+                }
             }
         }
         else

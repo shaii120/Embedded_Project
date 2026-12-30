@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <alsa/asoundlib.h>
+#include "config.h"
 
 typedef enum
 {
@@ -24,13 +25,13 @@ typedef struct
     double distance;
     int distance_valid;
 
+    char audio_device_address[BLUETOOTH_ADDRESS_SIZE];
     pthread_mutex_t audio_mutex;
     snd_pcm_t *audio_handle;
 } AppState;
 
 int app_run(void);
 int app_is_running(AppState *state);
-void app_set_mode(AppState *state, AppMode mode);
 AppMode app_get_mode(AppState *state);
 void stop_app(AppState *);
 

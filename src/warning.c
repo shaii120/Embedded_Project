@@ -1,5 +1,4 @@
 #include <pthread.h>
-#include <alsa/asoundlib.h>
 
 #include "app.h"
 #include "config.h"
@@ -17,7 +16,11 @@ static int wait_for_alert_distance(AppState *state, double *distance)
                 state->audio_handle == NULL)
         )
     {
-        pthread_cond_wait(&state->cond, &state->mutex);
+        if (pthread_cond_wait(&state->cond, &state->mutex) != 0)
+        {
+            pthread_mutex_unlock(&state->mutex);
+            return -1;
+        }
     }
 
     if (!app_is_running(state))
@@ -85,7 +88,6 @@ void *warning_thread(void *arg)
         if (status == 0)
         {
             a_state = (a_state == NOISE) ? SILENCE : NOISE;
-            printf("Beep completed\n");
         }
         else if (status < 0)
         {

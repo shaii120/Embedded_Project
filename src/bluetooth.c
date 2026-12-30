@@ -3,10 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bluetooth.h"
 #include "config.h"
 #include "bluetooth_common.h"
 
-#define AUDIO_SINK_UUID "0000110b-0000-1000-8000-00805f9b34fb"
 #define RSSI_CAPACITY_INCREMENT 8
 #define DISCOVERY_MIN_RSSI (-100)
 #define BLUETOOTH_SCAN_TIME_S 10
@@ -299,7 +299,7 @@ static int connect_device(GDBusConnection *connection, const gchar *address)
 {
     GError *error = NULL;
     GVariant *result;
-    gchar *device_path = g_strdup_printf("/org/bluez/hci0/dev_%s", address);
+    gchar *device_path = g_strdup_printf(BLUEZ_DEVICE_PATH_FORMAT, address);
 
     g_strdelimit(device_path, ":", '_');
 
@@ -355,10 +355,11 @@ static void add_discovered_device(ScanContext *context, GDBusObject *object)
 {
     GDBusInterface *interface;
     GDBusProxy *device;
-    GVariant *address_value;
-    GVariant *name_value;
-    const gchar *address;
-    const gchar *name;
+    GVariant    *address_value,
+                *name_value,
+                *rssi_value;
+    const gchar *address,
+                *name;
 
     interface = g_dbus_object_get_interface(object, "org.bluez.Device1");
 
@@ -377,6 +378,7 @@ static void add_discovered_device(ScanContext *context, GDBusObject *object)
 
     address_value = g_dbus_proxy_get_cached_property(device, "Address");
     name_value = g_dbus_proxy_get_cached_property(device, "Name");
+    rssi_value = g_dbus_proxy_get_cached_property(device, "RSSI");
 
     if (address_value != NULL)
     {
@@ -384,9 +386,17 @@ static void add_discovered_device(ScanContext *context, GDBusObject *object)
         name = (name_value != NULL) ? g_variant_get_string(name_value, NULL) : NULL;
         get_or_create_device(context->devices, address, name);
     }
-
+    if (rssi_value != NULL)
+    {
+        add_rssi_sample(
+            get_or_create_device(context->devices, address, name),
+            g_variant_get_int16(rssi_value)
+        );
+    }
+    
     g_clear_pointer(&address_value, g_variant_unref);
     g_clear_pointer(&name_value, g_variant_unref);
+    g_clear_pointer(&rssi_value, g_variant_unref);
     g_object_unref(interface);
 }
 
@@ -538,6 +548,68 @@ static void cleanup_scan(ScanContext *context)
     }
 }
 
+int bluetooth_disconnect_audio_device(const char *address)
+{
+    GDBusConnection *connection;
+    GError *error = NULL;
+    GVariant *result;
+    gchar *device_path;
+    gchar *remote_error;
+
+    if (address == NULL || address[0] == '\0')
+    {
+        return 0;
+    }
+
+    connection = connect_to_system_bus();
+    if (connection == NULL)
+    {
+        return -1;
+    }
+
+    device_path = g_strdup_printf(BLUEZ_DEVICE_PATH_FORMAT, address);
+    g_strdelimit(device_path, ":", '_');
+
+    result = g_dbus_connection_call_sync(
+        connection,
+        "org.bluez",
+        device_path,
+        "org.bluez.Device1",
+        "Disconnect",
+        NULL,
+        NULL,
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        NULL,
+        &error
+    );
+
+    g_free(device_path);
+    g_object_unref(connection);
+
+    if (result == NULL)
+    {
+        remote_error = g_dbus_error_get_remote_error(error);
+
+        if (g_strcmp0(remote_error, "org.bluez.Error.NotConnected") == 0)
+        {
+            g_free(remote_error);
+            g_clear_error(&error);
+            return 0;
+        }
+
+        fprintf(stderr, "Device disconnection failed: %s\n",
+                error != NULL ? error->message : "Unknown error");
+
+        g_free(remote_error);
+        g_clear_error(&error);
+        return -1;
+    }
+
+    g_variant_unref(result);
+    return 0;
+}
+
 int bluetooth_connect_audio_device(char *address, size_t address_size)
 {
     ScanContext context = {0};
@@ -550,7 +622,6 @@ int bluetooth_connect_audio_device(char *address, size_t address_size)
     }
     
     context.connection = connect_to_system_bus();
-
     if (context.connection == NULL)
     {
         cleanup_scan(&context);
@@ -558,7 +629,6 @@ int bluetooth_connect_audio_device(char *address, size_t address_size)
     }
 
     context.object_manager = create_object_manager(context.connection);
-
     if (context.object_manager == NULL)
     {
         cleanup_scan(&context);
@@ -567,7 +637,6 @@ int bluetooth_connect_audio_device(char *address, size_t address_size)
 
     context.loop = g_main_loop_new(NULL, FALSE);
     context.devices = create_device_table();
-
     if (context.loop == NULL || context.devices == NULL)
     {
         fprintf(stderr, "Failed to initialize scan resources\n");
@@ -578,7 +647,6 @@ int bluetooth_connect_audio_device(char *address, size_t address_size)
     printf("Connected to system bus\n");
 
     context.object_added_handler = subscribe_object_added(&context);
-
     if (context.object_added_handler == 0)
     {
         fprintf(stderr, "Failed to subscribe to object-added signal\n");
@@ -611,7 +679,6 @@ int bluetooth_connect_audio_device(char *address, size_t address_size)
     print_all_device_samples(context.devices);
 
     best_device = select_best_device(context.devices);
-
     if (best_device != NULL)
     {
         printf("Selected device: %s\n", best_device);

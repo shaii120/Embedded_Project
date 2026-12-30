@@ -102,7 +102,7 @@ static void request_search(AppState *state)
 {
     pthread_mutex_lock(&state->mutex);
 
-    if (state->running &&
+    if (app_is_running(state) &&
         state->mode != APP_STATE_SEARCHING &&
         !state->search_requested)
     {

@@ -170,7 +170,13 @@ static double measure_distance(void)
 
 static void update_distance(AppState *state, double distance)
 {
+    int was_alert_distance;
+    int has_alert_distance;
+
     pthread_mutex_lock(&state->mutex);
+
+    was_alert_distance = state->distance_valid &&
+                         state->distance <= ALERT_MAX_DISTANCE;
 
     state->distance_valid =
         distance >= SENSOR_MIN_DISTANCE &&
@@ -178,7 +184,14 @@ static void update_distance(AppState *state, double distance)
 
     state->distance = state->distance_valid ? distance : SENSOR_INVALID_DISTANCE;
 
-    pthread_cond_signal(&state->cond);
+    has_alert_distance = state->distance_valid &&
+                         state->distance <= ALERT_MAX_DISTANCE;
+
+    if (!was_alert_distance && has_alert_distance)
+    {
+        pthread_cond_broadcast(&state->cond);
+    }
+
     pthread_mutex_unlock(&state->mutex);
 }
 
@@ -225,9 +238,9 @@ void *sensor_thread(void *arg)
         update_distance(state, measure_distance());
         usleep(SENSOR_INTERVAL_US);
 
-        if (app_get_mode(state) != APP_STATE_RUNNING)
+        if ((app_get_mode(state) != APP_STATE_RUNNING) && wait_for_running(state) < 0)
         {
-            wait_for_running(state);
+            stop_app(state);
         }
     }
 

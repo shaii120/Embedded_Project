@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdint.h>
-#include <errno.h>
 #include <string.h>
 #include <math.h>
 #include <alsa/asoundlib.h>
@@ -107,6 +106,54 @@ static int play_segment(snd_pcm_t *handle, double duration, enum AUDIO_STATE is_
     return 0;
 }
 
+static int get_audio_device_address(GDBusObject *object, char *address, size_t address_size)
+{
+    GDBusInterface *interface;
+    GDBusProxy *device;
+    GVariant *connected;
+    GVariant *device_address;
+    const gchar *value;
+    int status = 1;
+
+    interface = g_dbus_object_get_interface(object, "org.bluez.Device1");
+    if (interface == NULL)
+    {
+        return 1;
+    }
+
+    device = G_DBUS_PROXY(interface);
+    connected = g_dbus_proxy_get_cached_property(device, "Connected");
+
+    if (connected != NULL &&
+        g_variant_get_boolean(connected) && 
+        device_supports_audio_sink(device) &&
+        (device_address = g_dbus_proxy_get_cached_property(device, "Address")) != NULL
+    )
+    {
+        value = g_variant_get_string(device_address, NULL);
+
+        if (strlen(value) < address_size)
+        {
+            strcpy(address, value);
+            status = 0;
+        }
+        else
+        {
+            status = -1;
+        }
+
+        g_variant_unref(device_address);
+    }
+
+    if (connected != NULL)
+    {
+        g_variant_unref(connected);
+    }
+    g_object_unref(interface);
+
+    return status;
+}
+
 int get_connected_audio_device(char *address, size_t address_size)
 {
     GDBusConnection *connection;
@@ -137,46 +184,7 @@ int get_connected_audio_device(char *address, size_t address_size)
     objects = g_dbus_object_manager_get_objects(object_manager);
     for (GList *object = objects; object != NULL && status == 1; object = object->next)
     {
-        GDBusInterface *interface;
-        GDBusProxy *device;
-        GVariant *connected;
-        GVariant *device_address;
-
-        interface = g_dbus_object_get_interface(object->data, "org.bluez.Device1");
-        if (interface == NULL)
-        {
-            continue;
-        }
-
-        device = G_DBUS_PROXY(interface);
-        connected = g_dbus_proxy_get_cached_property(device, "Connected");
-        if (connected != NULL && g_variant_get_boolean(connected) && device_supports_audio_sink(device))
-        {
-            device_address = g_dbus_proxy_get_cached_property(device, "Address");
-            if (device_address != NULL)
-            {
-                const gchar *value = g_variant_get_string(device_address, NULL);
-
-                if (strlen(value) < address_size)
-                {
-                    strcpy(address, value);
-                    status = 0;
-                }
-                else
-                {
-                    status = -1;
-                }
-
-                g_variant_unref(device_address);
-            }
-        }
-
-        if (connected != NULL)
-        {
-            g_variant_unref(connected);
-        }
-
-        g_object_unref(interface);
+        status = get_audio_device_address(object->data, address, address_size);
     }
 
     g_list_free_full(objects, g_object_unref);
