@@ -1,7 +1,8 @@
 
 D := /home/student/rpi-buildroot-2026.08/output/host/bin/
-CROSS_COMPILE := $(D)aarch64-linux-
+CROSS_COMPILE ?= $(D)aarch64-linux-
 CC = $(CROSS_COMPILE)gcc
+PKG_CONFIG ?= $(D)pkg-config
 
 TARGET = bin/glasses
 
@@ -23,8 +24,8 @@ SOURCES =	main.c \
 OBJECTS = $(addprefix $(OBJDIR)/,$(SOURCES:.c=.o))
 DEPENDENCIES = $(addprefix $(DEPDIR)/,$(SOURCES:.c=.d))
 
-GIO_CFLAGS := $(shell $(D)pkg-config --cflags gio-2.0)
-GIO_LIBS := $(shell $(D)pkg-config --libs gio-2.0)
+GIO_CFLAGS := $(shell $(PKG_CONFIG) --cflags gio-2.0)
+GIO_LIBS := $(shell $(PKG_CONFIG) --libs gio-2.0)
 
 CPPFLAGS += -I$(INCDIR) $(GIO_CFLAGS)
 CFLAGS += -Wall -Wextra -pthread
