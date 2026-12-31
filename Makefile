@@ -27,9 +27,9 @@ DEPENDENCIES = $(addprefix $(DEPDIR)/,$(SOURCES:.c=.d))
 GIO_CFLAGS := $(shell $(PKG_CONFIG) --cflags gio-2.0)
 GIO_LIBS := $(shell $(PKG_CONFIG) --libs gio-2.0)
 
-CPPFLAGS += -I$(INCDIR) $(GIO_CFLAGS)
-CFLAGS += -Wall -Wextra -pthread
-LDFLAGS += -pthread
+override CPPFLAGS += -I$(INCDIR) $(GIO_CFLAGS)
+override CFLAGS += -Wall -Wextra -pthread
+override LDFLAGS += -pthread
 LDLIBS += -li2c -lgpiod -lasound -lm $(GIO_LIBS)
 
 .PHONY: all clean
