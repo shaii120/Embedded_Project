@@ -385,13 +385,14 @@ static void add_discovered_device(ScanContext *context, GDBusObject *object)
         address = g_variant_get_string(address_value, NULL);
         name = (name_value != NULL) ? g_variant_get_string(name_value, NULL) : NULL;
         get_or_create_device(context->devices, address, name);
-    }
-    if (rssi_value != NULL)
-    {
-        add_rssi_sample(
-            get_or_create_device(context->devices, address, name),
-            g_variant_get_int16(rssi_value)
-        );
+
+        if (rssi_value != NULL)
+        {
+            add_rssi_sample(
+                get_or_create_device(context->devices, address, name),
+                g_variant_get_int16(rssi_value)
+            );
+        }
     }
     
     g_clear_pointer(&address_value, g_variant_unref);
